@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Axeli — Real Connections, Everywhere</title>
+<meta name="theme-color" content="#101820">
+<style>
+*{box-sizing:border-box}
+body{margin:0;padding:24px 16px;background:#101820;color:#f5f7fa;font-family:Arial,sans-serif}
+main{max-width:520px;margin:auto}
+header{text-align:center;padding:30px 10px}
+.logo{font-size:52px;font-weight:bold;color:#70b7ff}
+.tagline{font-size:20px;color:#aab8c4}
+.panel{background:#192630;border:1px solid #354653;border-radius:18px;padding:22px;margin:18px 0}
+h2{font-size:22px}
+label{display:block;margin:14px 0 7px;color:#aab8c4}
+input,select{width:100%;padding:14px;border:1px solid #354653;border-radius:10px;background:#101b24;color:white;font-size:16px}
+button{width:100%;padding:14px;margin-top:14px;border:0;border-radius:10px;background:#3189dc;color:white;font-size:16px;font-weight:bold}
+.secondary{background:#344653}
+.tabs{display:flex;gap:8px}
+.tabs button{flex:1}
+.hidden{display:none!important}
+.notice{padding:12px;margin:12px 0;border-radius:8px;background:#1d4234;color:#c8ffe0}
+.error{background:#49272d;color:#ffd5d5}
+.check{display:flex;align-items:center;gap:10px}
+.check input{width:18px}
+small{color:#aab8c4}
+</style>
+</head>
+<body>
+<main>
+<header>
+<div class="logo">Axeli</div>
+<p class="tagline">Real Connections, Everywhere.</p>
+<p>Dating &amp; Social Connections</p>
+</header>
+
+<div id="notice"></div>
+
+<section id="auth" class="panel">
+<div class="tabs">
+<button type="button" onclick="showForm('login')">Log in</button>
+<button type="button" onclick="showForm('register')">Sign up</button>
+</div>
+
+<form id="login">
+<h2>Welcome back</h2>
+<label>Email</label>
+<input id="loginEmail" type="email" required autocomplete="email">
+<label>Password</label>
+<input id="loginPassword" type="password" required autocomplete="current-password">
+<button type="submit">Log in</button>
+<button type="button" class="secondary" onclick="showSection('forgot')">Forgot password?</button>
+</form>
+
+<form id="register" class="hidden">
+<h2>Create your Axeli account</h2>
+<label>Email</label>
+<input id="registerEmail" type="email" required autocomplete="email">
+<label>Password</label>
+<input id="registerPassword" type="password" minlength="8" required autocomplete="new-password">
+<label>Profile type</label>
+<select id="profileType">
+<option value="RPW">Woman — looking for a man</option>
+<option value="RPM">Man — looking for a woman</option>
+<option value="RPJ">Woman — looking for a woman</option>
+<option value="RPD">Man — looking for a man</option>
+<option value="VPW">Woman — social connections</option>
+<option value="VPM">Man — social connections</option>
+<option value="VPJ">Other identity — social connections</option>
+<option value="VPD">Other — social connections</option>
+</select>
+<label class="check">
+<input id="ageConfirmed" type="checkbox" required>
+I confirm that I am at least 18 years old.
+</label>
+<button type="submit">Create account</button>
+</form>
+</section>
+
+<section id="verify" class="panel hidden">
+<h2>Verify your email</h2>
+<label>Six-digit verification code</label>
+<input id="verifyCode" inputmode="numeric" maxlength="6">
+<button type="button" onclick="verifyEmail()">Verify email</button>
+<button type="button" class="secondary" onclick="resendCode()">Resend code</button>
+</section>
+
+<section id="forgot" class="panel hidden">
+<h2>Reset password</h2>
+<label>Email</label>
+<input id="forgotEmail" type="email">
+<button type="button" onclick="forgotPassword()">Send reset code</button>
+<div id="resetFields" class="hidden">
+<label>Reset code</label>
+<input id="resetCode" inputmode="numeric" maxlength="6">
+<label>New password</label>
+<input id="newPassword" type="password" minlength="8">
+<button type="button" onclick="resetPassword()">Save new password</button>
+</div>
+<button type="button" class="secondary" onclick="showSection('auth')">Back to login</button>
+</section>
+
+<section id="profile" class="panel hidden">
+<h2>Your profile</h2>
+<label>Display name</label>
+<input id="displayName" maxlength="80">
+<label>Date of birth</label>
+<input id="birthDate" type="date">
+<label>Identity</label>
+<input id="identity" maxlength="80">
+<label>Who or what are you looking for?</label>
+<input id="looking" maxlength="300">
+<label class="check"><input id="termsAccepted" type="checkbox"> I accept the terms.</label>
+<label class="check"><input id="privacyAcknowledged" type="checkbox"> I acknowledge the privacy policy.</label>
+<label class="check"><input id="marketingOptIn" type="checkbox"> I agree to optional product updates.</label>
+<button type="button" onclick="saveProfile()">Save profile</button>
+<button type="button" class="secondary" onclick="logout()">Log out</button>
+</section>
+
+<footer><small>Axeli AI App · Real Connections, Everywhere.</small></footer>
+</main>
+
+<script>
+"use strict";
+
+const API="https://axeli-api.contact-capricediamant.workers.dev";
+let pendingEmail="";
+let challengeId="";
+
+function notice(message,error=false){
+const el=document.getElementById("notice");
+el.textContent=message;
+el.className=error?"notice error":"notice";
+}
+
+function showSection(id){
+["auth","verify","forgot","profile"].forEach(x=>{
+document.getElementById(x).classList.toggle("hidden",x!==id);
+});
+document.getElementById("notice").textContent="";
+}
+
+function showForm(type){
+document.getElementById("login").classList.toggle("hidden",type!=="login");
+document.getElementById("register").classList.toggle("hidden",type!=="register");
+showSection("auth");
+}
+
+function token(){
+return localStorage.getItem("axeli_token");
+}
+
+async function request(path,method="GET",body=null,auth=false){
+const headers={"Content-Type":"application/json"};
+if(auth&&token())headers.Authorization="Bearer "+token();
+const options={method,headers};
+if(body!==null)options.body=JSON.stringify(body);
+
+let response;
+try{
+response=await fetch(API+path,options);
+}catch(e){
+throw new Error("Cannot connect to Axeli server.");
+}
+
+const raw=await response.text();
+let data={};
+try{data=raw?JSON.parse(raw):{};}
+catch(e){data={message:raw};}
+
+if(!response.ok){
+throw new Error(data.error||data.message||"Request failed: "+response.status);
+}
+return data;
+}
+
+function saveToken(data){
+const value=data.token||data.sessionToken||(data.session&&data.session.token);
+if(!value)return false;
+localStorage.setItem("axeli_token",value);
+return true;
+}
+
+document.getElementById("register").addEventListener("submit",async function(e){
+e.preventDefault();
+const email=document.getElementById("registerEmail").value.trim();
+const password=document.getElementById("registerPassword").value;
+const profileType=document.getElementById("profileType").value;
+const ageConfirmed=document.getElementById("ageConfirmed").checked;
+
+try{
+await request("/auth/register","POST",{email,password,profileType,ageConfirmed});
+pendingEmail=email;
+showSection("verify");
+notice("Account created. Check your email for the verification code.");
+}catch(err){notice(err.message,true);}
+});
+
+async function verifyEmail(){
+const code=document.getElementById("verifyCode").value.trim();
+if(!/^\d{6}$/.test(code)){notice("Enter the six-digit code.",true);return;}
+try{
+const data=await request("/auth/verify-email","POST",{email:pendingEmail,code});
+if(saveToken(data)){
+showSection("profile");
+await loadProfile();
+notice("Email verified successfully.");
+}else{
+showForm("login");
+document.getElementById("loginEmail").value=pendingEmail;
+notice("Email verified. Please log in.");
+}
+}catch(err){notice(err.message,true);}
+}
+
+async function resendCode(){
+try{
+await request("/auth/resend-verification","POST",{email:pendingEmail});
+notice("A new verification code has been requested.");
+}catch(err){notice(err.message,true);}
+}
+
+document.getElementById("login").addEventListener("submit",async function(e){
+e.preventDefault();
+const email=document.getElementById("loginEmail").value.trim();
+const password=document.getElementById("loginPassword").value;
+try{
+const data=await request("/auth/login","POST",{email,password});
+if(!saveToken(data))throw new Error("No session token returned by server.");
+showSection("profile");
+await loadProfile();
+notice("You are logged in.");
+}catch(err){notice(err.message,true);}
+});
+
+async function loadProfile(){
+try{
+const data=await request("/profile","GET",null,true);
+const p=data.profile||data;
+document.getElementById("displayName").value=p.displayName||"";
+document.getElementById("birthDate").value=p.birthDate||"";
+document.getElementById("identity").value=p.identity||"";
+document.getElementById("looking").value=p.looking||"";
+document.getElementById("termsAccepted").checked=!!p.termsAccepted;
+document.getElementById("privacyAcknowledged").checked=!!p.privacyAcknowledged;
+document.getElementById("marketingOptIn").checked=!!p.marketingOptIn;
+}catch(err){notice("Could not load profile: "+err.message,true);}
+}
+
+async function saveProfile(){
+const profile={
+displayName:document.getElementById("displayName").value.trim(),
+birthDate:document.getElementById("birthDate").value,
+identity:document.getElementById("identity").value.trim(),
+looking:document.getElementById("looking").value.trim(),
+termsAccepted:document.getElementById("termsAccepted").checked,
+privacyAcknowledged:document.getElementById("privacyAcknowledged").checked,
+marketingOptIn:document.getElementById("marketingOptIn").checked
+};
+try{
+await request("/profile","PUT",profile,true);
+notice("Profile saved successfully.");
+}catch(err){notice(err.message,true);}
+}
+
+async function forgotPassword(){
+const email=document.getElementById("forgotEmail").value.trim();
+if(!email){notice("Enter your email address.",true);return;}
+try{
+const data=await request("/auth/forgot-password","POST",{email});
+challengeId=data.challengeId||"";
+document.getElementById("resetFields").classList.remove("hidden");
+notice("If the account is eligible, a reset code will be sent.");
+}catch(err){notice(err.message,true);}
+}
+
+async function resetPassword(){
+const code=document.getElementById("resetCode").value.trim();
+const newPassword=document.getElementById("newPassword").value;
+if(!challengeId){notice("Request a reset code first.",true);return;}
+if(newPassword.length<8){notice("Password must have at least 8 characters.",true);return;}
+try{
+await request("/auth/reset-password","POST",{challengeId,code,newPassword});
+challengeId="";
+document.getElementById("resetFields").classList.add("hidden");
+showForm("login");
+notice("Password changed. You can now log in.");
+}catch(err){notice(err.message,true);}
+}
+
+async function logout(){
+try{await request("/auth/logout","POST",{},true);}
+catch(err){console.warn(err);}
+localStorage.removeItem("axeli_token");
+showForm("login");
+notice("You have been logged out.");
+}
+
+if(token()){
+showSection("profile");
+loadProfile();
+}else{
+showForm("login");
+}
+</script>
+</body>
+</html>
